@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import smtplib
 from email.mime.text import MIMEText
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 from main import agent_graph
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Amir's Portfolio & Voice AI Agent Backend")
 
@@ -59,7 +61,10 @@ async def hire(request: HireRequest):
     gmail = os.getenv("GMAIL")
     password = os.getenv("GMAIL_PASSWORD")
     if not gmail or not password:
-        return JSONResponse(status_code=500, content={"detail": "Email service is not configured."})
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Email service is not configured. Set GMAIL and GMAIL_PASSWORD."},
+        )
 
     subject = f"New Hire Inquiry from {request.name}"
     body = f"Name: {request.name}\nEmail: {request.email}\n\n{request.message}"
@@ -74,13 +79,22 @@ async def hire(request: HireRequest):
         with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
             server.login(gmail, password)
             server.send_message(msg)
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"detail": f"Failed to send email: {str(e)}"})
+    except Exception:
+        logger.exception("Failed to send hire inquiry email")
+        return JSONResponse(
+            status_code=502,
+            content={"detail": "Failed to send your message. Please try again later."},
+        )
 
     return {"detail": "Message sent successfully."}
 
 
 async def stream_agent_updates(question: str, thread_id: str) -> AsyncGenerator[str, None]:
+    if not os.getenv("GROQ_API_KEY"):
+        yield f"data: {json.dumps({'error': 'Chatbot is not configured. Set GROQ_API_KEY in the deployment environment.'})}\n\n"
+        yield "data: [DONE]\n\n"
+        return
+
     config = {"configurable": {"thread_id": thread_id}}
     initial_state = {"question": question}
     try:
@@ -91,8 +105,9 @@ async def stream_agent_updates(question: str, thread_id: str) -> AsyncGenerator[
                 token = getattr(chunk, "content", "")
                 if token:
                     yield f"data: {json.dumps({'token': token})}\n\n"
-    except Exception as e:
-        yield f"data: {json.dumps({'error': str(e)})}\n\n"
+    except Exception:
+        logger.exception("Chat response generation failed")
+        yield f"data: {json.dumps({'error': 'The assistant is temporarily unavailable. Please try again later.'})}\n\n"
 
     yield "data: [DONE]\n\n"
 

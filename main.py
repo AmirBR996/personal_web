@@ -1,4 +1,5 @@
 import os
+from functools import lru_cache
 from typing import TypedDict, Any
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
@@ -13,16 +14,18 @@ loader = TextLoader("data.txt", encoding="utf-8")
 docs = loader.load()
 portfolio_text = "\n".join([doc.page_content for doc in docs])
 
-retriever_llm = ChatGroq(
-    model="openai/gpt-oss-120b",
-    temperature=0
-)
+@lru_cache(maxsize=1)
+def get_chat_models() -> tuple[ChatGroq, ChatGroq]:
+    if not os.getenv("GROQ_API_KEY"):
+        raise RuntimeError("Chat service is not configured: GROQ_API_KEY is missing.")
 
-response_llm = ChatGroq(
-    model="openai/gpt-oss-120b",
-    temperature=0.7,
-    streaming=True
-)
+    retriever = ChatGroq(model="openai/gpt-oss-120b", temperature=0)
+    responder = ChatGroq(
+        model="openai/gpt-oss-120b",
+        temperature=0.7,
+        streaming=True,
+    )
+    return retriever, responder
 
 
 class AgentState(TypedDict):
@@ -32,6 +35,7 @@ class AgentState(TypedDict):
 
 
 def retrieve_context(state: AgentState):
+    retriever_llm, _ = get_chat_models()
     retrieval_prompt = f"""
 You are an information retrieval assistant.
 
@@ -50,6 +54,7 @@ NOT_FOUND
 
 
 def generate_answer(state: AgentState):
+    _, response_llm = get_chat_models()
     response_prompt = f"""
 You are Amir Bhattarai's portfolio assistant.
 Use ONLY the information below to answer the user's question.
@@ -67,6 +72,7 @@ Write a friendly, professional answer. Do not invent details.
 
 
 def general_chat(state: AgentState):
+    _, response_llm = get_chat_models()
     response_prompt = f"""
 You are Amir Bhattarai's personal portfolio assistant.
 The user is either greeting you or asking a casual/general question that doesn't rely on Amir's hard portfolio text data.

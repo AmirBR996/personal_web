@@ -4,4 +4,4 @@ langchain-groq
 langgraph
 uvicorn
 fastapi
-dotenv
+python-dotenv

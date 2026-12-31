@@ -1,206 +1,142 @@
-// Typing Text Effect for Hero Section
-const words = ["Building AI agents", "Deep Learning", "Building AI applications", "Finetuning LLMs", "Machine Learning"];
-let wordIdx = 0;
-let charIdx = 0;
-let isDeleting = false;
-const typingDelay = 100;
-const erasingDelay = 60;
-const newWordDelay = 2000;
-const typingTextSpan = document.querySelector(".typing-text");
-
-function type() {
-    if (!typingTextSpan) return;
-    const currentWord = words[wordIdx];
-    
-    if (isDeleting) {
-        typingTextSpan.textContent = currentWord.substring(0, charIdx - 1);
-        charIdx--;
-    } else {
-        typingTextSpan.textContent = currentWord.substring(0, charIdx + 1);
-        charIdx++;
-    }
-
-    let nextDelay = isDeleting ? erasingDelay : typingDelay;
-
-    if (!isDeleting && charIdx === currentWord.length) {
-        nextDelay = newWordDelay;
-        isDeleting = true;
-    } else if (isDeleting && charIdx === 0) {
-        isDeleting = false;
-        wordIdx = (wordIdx + 1) % words.length;
-        nextDelay = 400;
-    }
-
-    setTimeout(type, nextDelay);
+'use strict';
+const $ = (s) => document.querySelector(s);
+ 
+// Project filters
+const filterGroup = $('.filters');
+const filters = [...filterGroup.querySelectorAll('[data-filter]')];
+const projects = [...document.querySelectorAll('.project')];
+function showProjects(category) {
+  let visible = 0;
+  projects.forEach((p) => {
+    p.hidden = category !== 'all' && p.dataset.category !== category;
+    if (!p.hidden) visible++;
+  });
+  filters.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === category)));
+  $('#project-count').textContent = `${visible} ${visible === 1 ? 'entry' : 'entries'}`;
 }
+filters.forEach((b) => b.addEventListener('click', () => showProjects(b.dataset.filter)));
+filterGroup.hidden = false;
+ 
+// Email draft form
+const form = $('#email-form');
+const emailStatus = $('#email-status');
+const emailSubmit = form.querySelector('[type="submit"]');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!form.reportValidity()) return;
 
-document.addEventListener("DOMContentLoaded", () => {
-    if (words.length && typingTextSpan) setTimeout(type, 500);
+  emailSubmit.disabled = true;
+  emailStatus.textContent = 'Sending your message…';
+  try {
+    const values = new FormData(form);
+    const response = await fetch('/api/hire', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: values.get('name'),
+        email: values.get('email'),
+        message: values.get('message')
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.detail || 'Unable to send your message.');
+
+    emailStatus.textContent = 'Message sent successfully. Thanks for getting in touch!';
+    form.reset();
+  } catch (error) {
+    console.error(error);
+    emailStatus.textContent = error.message || 'Unable to send your message. Please try again later.';
+  } finally {
+    emailSubmit.disabled = false;
+  }
 });
-
-// Mobile Navigation Drawer Toggle Handler
-const hamburger = document.querySelector(".hamburger");
-const navLinks = document.querySelector(".nav-links");
-
-if (hamburger && navLinks) {
-    hamburger.addEventListener("click", () => {
-        navLinks.classList.toggle("show-mobile-menu");
-    });
-
-    // Close mobile menu whenever clicking a nav item
-    document.querySelectorAll(".nav-links a").forEach(link => {
-        link.addEventListener("click", () => {
-            navLinks.classList.remove("show-mobile-menu");
-        });
-    });
+form.hidden = false;
+ 
+// Cover image fallback and year
+const cover = $('.cover-art img');
+cover.addEventListener('error', () => { cover.hidden = true; });
+if (cover.complete && cover.naturalWidth === 0) cover.hidden = true;
+$('#year').textContent = new Date().getFullYear();
+ 
+// Typing effect (off for reduced motion)
+const words = ['Building AI agents', 'Deep Learning', 'Building AI applications', 'Finetuning LLMs', 'Machine Learning'];
+const typed = $('.typing-text');
+let word = 0, chars = 0, deleting = false;
+function type() {
+  chars += deleting ? -1 : 1;
+  typed.textContent = words[word].slice(0, chars);
+  let delay = deleting ? 60 : 100;
+  if (!deleting && chars === words[word].length) { deleting = true; delay = 2000; }
+  else if (deleting && chars === 0) { deleting = false; word = (word + 1) % words.length; delay = 400; }
+  setTimeout(type, delay);
 }
-
-// Interactive Floating AI Chat Assistant Interface
-const openChatBtn = document.getElementById("openChat");
-const closeChatBtn = document.getElementById("close-chat");
-const chatWidget = document.getElementById("chatWidget");
-const chatMessages = document.getElementById("chatMessages");
-const chatInput = document.getElementById("chatInput");
-const sendBtn = document.getElementById("sendBtn");
-
-let threadId = "session_" + Math.random().toString(36).substring(7);
-
-if (openChatBtn && closeChatBtn && chatWidget) {
-    openChatBtn.addEventListener("click", () => {
-        chatWidget.classList.add("active");
-        openChatBtn.style.transform = "scale(0)";
-        setTimeout(() => openChatBtn.style.display = "none", 200);
-    });
-
-    closeChatBtn.addEventListener("click", () => {
-        chatWidget.classList.remove("active");
-        openChatBtn.style.display = "flex";
-        setTimeout(() => openChatBtn.style.transform = "scale(1)", 50);
-    });
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) type();
+ 
+// Chat
+const widget = $('#chatWidget'), opener = $('#openChat'), input = $('#chatInput'), log = $('#chatMessages'), send = $('#sendBtn');
+const threadId = 'session_' + Math.random().toString(36).slice(2);
+const FALLBACK = 'The assistant is unavailable right now. Please email amirbhattrai861@gmail.com.';
+function toggleChat(open) {
+  widget.classList.toggle('active', open);
+  opener.hidden = open;
+  (open ? input : opener).focus();
 }
-
-async function handleSendMessage() {
-    if (!chatInput || !chatMessages) return;
-    const query = chatInput.value.trim();
-    if (!query) return;
-
-    // Render User Query Block
-    const userDiv = document.createElement("div");
-    userDiv.className = "message user";
-    userDiv.textContent = query;
-    chatMessages.appendChild(userDiv);
-    chatInput.value = "";
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-
-    // Initialize Streaming Assistant Container
-    const botDiv = document.createElement("div");
-    botDiv.className = "message bot";
-    botDiv.innerHTML = `<span class="typing-loader"></span>`;
-    chatMessages.appendChild(botDiv);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-
-    let fullResponseText = "";
-    let firstTokenReceived = false;
-
-    try {
-        const response = await fetch("/api/chat/stream", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question: query, thread_id: threadId })
-        });
-
-        if (!response.ok || !response.body) {
-            botDiv.textContent = "Error: Could not establish a connection to Amir's portfolio brain infrastructure.";
-            return;
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const parts = buffer.split("\n\n");
-            buffer = parts.pop();
-
-            for (const part of parts) {
-                if (!part.startsWith("data: ")) continue;
-                const dataStr = part.slice(6).trim();
-                if (dataStr === "[DONE]") continue;
-
-                try {
-                    const parsed = JSON.parse(dataStr);
-
-                    if (parsed.token) {
-                        if (!firstTokenReceived) {
-                            botDiv.innerHTML = "";
-                            firstTokenReceived = true;
-                        }
-                        fullResponseText += parsed.token;
-                        botDiv.textContent = fullResponseText;
-                        chatMessages.scrollTop = chatMessages.scrollHeight;
-                    } else if (parsed.error) {
-                        botDiv.innerHTML = "";
-                        botDiv.textContent = "⚠️ " + parsed.error;
-                        firstTokenReceived = true;
-                    }
-                } catch (e) {
-                }
-            }
-        }
-
-        if (!firstTokenReceived) {
-            botDiv.textContent = "Namaste, the model stream completed without returning data chunks. Please retry.";
-        }
-    } catch (error) {
-        console.error("Brain API Connection Interrupted:", error);
-        botDiv.innerHTML = "";
-        botDiv.textContent = "Connection refused. Make sure your FastAPI backend engine is running on port 8000.";
+opener.addEventListener('click', () => toggleChat(true));
+$('#close-chat').addEventListener('click', () => toggleChat(false));
+widget.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleChat(false); });
+ 
+function addMessage(who, text) {
+  const div = document.createElement('div');
+  div.className = `message ${who}`;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+ 
+async function sendMessage() {
+  const question = input.value.trim();
+  if (!question || send.disabled) return;
+  addMessage('user', question);
+  input.value = '';
+  send.disabled = true;
+  const bot = addMessage('bot', '');
+  bot.innerHTML = '<span class="typing-loader"></span>';
+  let answer = '';
+  try {
+    const res = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, thread_id: threadId })
+    });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop();
+      for (const part of parts) {
+        if (!part.startsWith('data: ') || part.includes('[DONE]')) continue;
+        let data;
+        try { data = JSON.parse(part.slice(6)); } catch { continue; }
+        if (data.token) answer += data.token;
+        if (data.error) answer = data.error;
+        if (answer) bot.textContent = answer;
+        log.scrollTop = log.scrollHeight;
+      }
     }
+    if (!answer) bot.textContent = FALLBACK;
+  } catch (err) {
+    console.error(err);
+    bot.textContent = answer || FALLBACK;
+  } finally {
+    send.disabled = false;
+  }
 }
-
-if (sendBtn && chatInput) {
-    sendBtn.addEventListener("click", handleSendMessage);
-    chatInput.addEventListener("keypress", (e) => { if (e.key === "Enter") handleSendMessage(); });
-}
-
-// Lead Generation Form Handler (FastAPI Post Router Binding)
-const hireForm = document.getElementById("hireForm");
-const hireStatus = document.getElementById("hireStatus");
-
-if (hireForm) {
-    hireForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const name = document.getElementById("hireName").value.trim();
-        const email = document.getElementById("hireEmail").value.trim();
-        const message = document.getElementById("hireMessage").value.trim();
-        if (!name || !email || !message) return;
-
-        hireStatus.textContent = "Processing transmission...";
-        hireStatus.className = "hire-status";
-
-        try {
-            const response = await fetch("/api/hire", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email, message })
-            });
-            const data = await response.json();
-
-            if (response.ok) {
-                hireStatus.textContent = "Message processed successfully! Amir will follow up shortly.";
-                hireStatus.className = "hire-status success";
-                hireForm.reset();
-            } else {
-                hireStatus.textContent = data.detail || "Failed to submit request parameters.";
-                hireStatus.className = "hire-status error";
-            }
-        } catch (err) {
-            hireStatus.textContent = "Network error. Please try again or reach out via standard email.";
-            hireStatus.className = "hire-status error";
-        }
-    });
-}
+send.addEventListener('click', sendMessage);
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+ 
